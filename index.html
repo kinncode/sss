@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>經典貪吃蛇</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            touch-action: none; /* 防止手機端滑動時觸發瀏覽器滾動或整理 */
+            background-color: #0f172a; /* tailwind slate-900 */
+        }
+        /* 自訂滾動條隱藏 */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen flex flex-col items-center justify-center p-4 overflow-hidden">
+
+    <!-- 遊戲主要容器 -->
+    <div class="w-full max-w-md w-full flex flex-col items-center">
+        
+        <!-- 頂部計分板 -->
+        <div class="w-full flex justify-between items-center mb-4 px-2">
+            <div>
+                <h1 class="text-2xl font-bold text-emerald-400 tracking-wider">SNAKE</h1>
+            </div>
+            <div class="flex gap-4">
+                <div class="bg-slate-800 px-4 py-2 rounded-xl text-center shadow-lg border border-slate-700">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">分數</p>
+                    <p id="score-display" class="text-xl font-bold leading-none">0</p>
+                </div>
+                <div class="bg-slate-800 px-4 py-2 rounded-xl text-center shadow-lg border border-slate-700">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">最高分</p>
+                    <p id="high-score-display" class="text-xl font-bold leading-none">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 遊戲畫布與重疊介面 -->
+        <div class="relative w-full aspect-square bg-slate-950 rounded-2xl shadow-2xl overflow-hidden ring-4 ring-slate-800">
+            <!-- 遊戲主要 Canvas -->
+            <canvas id="gameCanvas" width="400" height="400" class="w-full h-full block"></canvas>
+            
+            <!-- 遊戲開始 / 結束 覆蓋層 -->
+            <div id="overlay" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center z-10 transition-opacity duration-300 backdrop-blur-sm">
+                <h2 id="overlay-title" class="text-4xl font-extrabold text-white mb-2 tracking-wide">經典貪吃蛇</h2>
+                <p id="overlay-desc" class="text-slate-400 mb-8 text-center px-6 text-sm">
+                    使用<span class="text-emerald-400 font-bold">方向鍵</span>或<span class="text-emerald-400 font-bold">滑動螢幕</span>來控制蛇的移動。<br>吃掉紅色的蘋果來獲得分數！
+                </p>
+                <button id="start-btn" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-lg py-3 px-10 rounded-full transition-all transform hover:scale-105 hover:shadow-[0_0_20px_rgba(16,185,129,0.4)] active:scale-95">
+                    開始遊戲
+                </button>
+            </div>
+        </div>
+
+        <!-- 手機版虛擬方向鍵 (僅在較小螢幕顯示) -->
+        <div class="grid grid-cols-3 gap-2 w-56 mx-auto mt-8 md:hidden">
+            <div></div>
+            <!-- 向上 -->
+            <button class="control-btn bg-slate-800 active:bg-slate-700 p-4 rounded-xl flex items-center justify-center text-slate-300 transition-colors border border-slate-700 shadow-md" data-dir="up">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"></path></svg>
+            </button>
+            <div></div>
+            <!-- 向左 -->
+            <button class="control-btn bg-slate-800 active:bg-slate-700 p-4 rounded-xl flex items-center justify-center text-slate-300 transition-colors border border-slate-700 shadow-md" data-dir="left">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+            <!-- 向下 -->
+            <button class="control-btn bg-slate-800 active:bg-slate-700 p-4 rounded-xl flex items-center justify-center text-slate-300 transition-colors border border-slate-700 shadow-md" data-dir="down">
+                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+            </button>
+            <!-- 向右 -->
+            <button class="control-btn bg-slate-800 active:bg-slate-700 p-4 rounded-xl flex items-center justify-center text-slate-300 transition-colors border border-slate-700 shadow-md" data-dir="right">
+                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+            </button>
+        </div>
+
+        <!-- 網頁版提示 -->
+        <p class="hidden md:block text-slate-500 text-sm mt-8">
+            提示: 按下 <kbd class="bg-slate-800 px-2 py-1 rounded text-slate-300">Space</kbd> 鍵可快速重新開始。
+        </p>
+    </div>
+
+    <script>
+        // 取得 DOM 元素
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const highScoreDisplay = document.getElementById('high-score-display');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const startBtn = document.getElementById('start-btn');
+        const controlBtns = document.querySelectorAll('.control-btn');
+
+        // 遊戲設定常數
+        const TILE_COUNT = 20; // 網格數量 (20x20)
+        const TILE_SIZE = canvas.width / TILE_COUNT; // 每個網格的大小 (20px)
+        const INITIAL_SPEED = 130; // 初始速度 (毫秒/幀)
+        const MIN_SPEED = 60; // 最高速度
+        
+        // 遊戲狀態變數
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = 0; // x軸移動方向 (-1, 0, 1)
+        let dy = 0; // y軸移動方向 (-1, 0, 1)
+        let nextDx = 0; // 下一步的 x 軸方向 (防止快速按鍵導致自我反向碰撞)
+        let nextDy = 0;
+        let score = 0;
+        let highScore = 0;
+        let gameLoopTimeout;
+        let isGameRunning = false;
+        let currentSpeed = INITIAL_SPEED;
+
+        // 初始化遊戲設定
+        function initGame() {
+            // 蛇的初始位置 (置中)
+            snake = [
+                { x: 10, y: 10 },
+                { x: 10, y: 11 },
+                { x: 10, y: 12 }
+            ];
+            
+            // 初始移動方向 (向上)
+            dx = 0;
+            dy = -1;
+            nextDx = 0;
+            nextDy = -1;
+            
+            score = 0;
+            currentSpeed = INITIAL_SPEED;
+            updateScoreBoard();
+            generateFood();
+            
+            isGameRunning = true;
+            overlay.classList.add('hidden'); // 隱藏選單
+            
+            clearTimeout(gameLoopTimeout);
+            gameLoop();
+        }
+
+        // 遊戲主迴圈
+        function gameLoop() {
+            if (!isGameRunning) return;
+
+            // 執行遊戲邏輯前，先更新方向
+            dx = nextDx;
+            dy = nextDy;
+
+            // 計算蛇頭新位置
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // 1. 檢查是否撞牆
+            if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
+                gameOver();
+                return;
+            }
+
+            // 2. 檢查是否撞到自己
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // 移動蛇頭
+            snake.unshift(head);
+
+            // 3. 檢查是否吃到食物
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                // 每得 50 分，速度稍微加快
+                if (score % 50 === 0 && currentSpeed > MIN_SPEED) {
+                    currentSpeed -= 10; 
+                }
+                
+                if (score > highScore) {
+                    highScore = score;
+                }
+                updateScoreBoard();
+                generateFood();
+            } else {
+                // 如果沒吃到食物，移除蛇尾
+                snake.pop();
+            }
+
+            // 繪製畫面
+            drawGame();
+
+            // 設定下一幀
+            gameLoopTimeout = setTimeout(gameLoop, currentSpeed);
+        }
+
+        // 繪製遊戲畫面
+        function drawGame() {
+            // 1. 清空畫布 (填滿背景色)
+            ctx.fillStyle = '#020617'; // slate-950
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製微弱的網格線 (選用，增加質感)
+            ctx.strokeStyle = '#1e293b'; // slate-800
+            ctx.lineWidth = 0.5;
+            for(let i=0; i<=TILE_COUNT; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * TILE_SIZE, 0);
+                ctx.lineTo(i * TILE_SIZE, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * TILE_SIZE);
+                ctx.lineTo(canvas.width, i * TILE_SIZE);
+                ctx.stroke();
+            }
+
+            // 2. 繪製食物 (發光效果)
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#f43f5e'; // rose-500 發光
+            ctx.fillStyle = '#f43f5e'; // rose-500
+            
+            // 畫圓形的食物
+            ctx.beginPath();
+            ctx.arc(
+                food.x * TILE_SIZE + TILE_SIZE/2, 
+                food.y * TILE_SIZE + TILE_SIZE/2, 
+                TILE_SIZE/2 - 2, 
+                0, 2 * Math.PI
+            );
+            ctx.fill();
+            ctx.shadowBlur = 0; // 重置陰影，避免影響其他繪圖
+
+            // 3. 繪製蛇
+            snake.forEach((segment, index) => {
+                // 蛇頭顏色較亮，蛇身顏色略暗
+                if (index === 0) {
+                    ctx.fillStyle = '#34d399'; // emerald-400 (Head)
+                } else {
+                    ctx.fillStyle = '#059669'; // emerald-600 (Body)
+                }
+                
+                // 讓蛇身有一點點縫隙看起來更好看
+                ctx.fillRect(
+                    segment.x * TILE_SIZE + 1, 
+                    segment.y * TILE_SIZE + 1, 
+                    TILE_SIZE - 2, 
+                    TILE_SIZE - 2
+                );
+
+                // 為蛇頭畫上眼睛 (裝飾)
+                if (index === 0) {
+                    ctx.fillStyle = '#020617'; // 黑眼珠
+                    let eyeOffsetX = TILE_SIZE / 4;
+                    let eyeOffsetY = TILE_SIZE / 4;
+                    let eyeSize = 3;
+
+                    // 根據移動方向調整眼睛位置
+                    if (dx === 1) { // 往右
+                        ctx.fillRect(segment.x * TILE_SIZE + TILE_SIZE - eyeOffsetX, segment.y * TILE_SIZE + eyeOffsetY, eyeSize, eyeSize);
+                        ctx.fillRect(segment.x * TILE_SIZE + TILE_SIZE - eyeOffsetX, segment.y * TILE_SIZE + TILE_SIZE - eyeOffsetY - eyeSize, eyeSize, eyeSize);
+                    } else if (dx === -1) { // 往左
+                        ctx.fillRect(segment.x * TILE_SIZE + eyeOffsetX - eyeSize, segment.y * TILE_SIZE + eyeOffsetY, eyeSize, eyeSize);
+                        ctx.fillRect(segment.x * TILE_SIZE + eyeOffsetX - eyeSize, segment.y * TILE_SIZE + TILE_SIZE - eyeOffsetY - eyeSize, eyeSize, eyeSize);
+                    } else if (dy === 1) { // 往下
+                        ctx.fillRect(segment.x * TILE_SIZE + eyeOffsetX, segment.y * TILE_SIZE + TILE_SIZE - eyeOffsetY, eyeSize, eyeSize);
+                        ctx.fillRect(segment.x * TILE_SIZE + TILE_SIZE - eyeOffsetX - eyeSize, segment.y * TILE_SIZE + TILE_SIZE - eyeOffsetY, eyeSize, eyeSize);
+                    } else { // 往上 (預設)
+                        ctx.fillRect(segment.x * TILE_SIZE + eyeOffsetX, segment.y * TILE_SIZE + eyeOffsetY - eyeSize, eyeSize, eyeSize);
+                        ctx.fillRect(segment.x * TILE_SIZE + TILE_SIZE - eyeOffsetX - eyeSize, segment.y * TILE_SIZE + eyeOffsetY - eyeSize, eyeSize, eyeSize);
+                    }
+                }
+            });
+        }
+
+        // 隨機生成食物
+        function generateFood() {
+            let newFood;
+            let isOnSnake = true;
+            
+            // 確保食物不會生在蛇身上
+            while(isOnSnake) {
+                newFood = {
+                    x: Math.floor(Math.random() * TILE_COUNT),
+                    y: Math.floor(Math.random() * TILE_COUNT)
+                };
+                isOnSnake = snake.some(segment => segment.x === newFood.x && segment.y === newFood.y);
+            }
+            food = newFood;
+        }
+
+        // 更新計分板
+        function updateScoreBoard() {
+            scoreDisplay.textContent = score;
+            highScoreDisplay.textContent = highScore;
+        }
+
+        // 遊戲結束邏輯
+        function gameOver() {
+            isGameRunning = false;
+            overlayTitle.textContent = "遊戲結束";
+            overlayTitle.classList.replace('text-white', 'text-rose-500');
+            overlayDesc.innerHTML = `你撞到了障礙物！<br>本次得分: <span class="text-white font-bold text-lg">${score}</span>`;
+            startBtn.textContent = "重新開始";
+            overlay.classList.remove('hidden');
+        }
+
+        // 處理方向改變 (防止直接反向)
+        function changeDirection(newDx, newDy) {
+            if (!isGameRunning) return;
+            
+            // 防呆：如果當前移動方向與新方向完全相反，則無效
+            if (newDx === 1 && dx === -1) return;
+            if (newDx === -1 && dx === 1) return;
+            if (newDy === 1 && dy === -1) return;
+            if (newDy === -1 && dy === 1) return;
+
+            nextDx = newDx;
+            nextDy = newDy;
+        }
+
+        // --- 事件監聽區 ---
+
+        // 1. 開始按鈕點擊
+        startBtn.addEventListener('click', initGame);
+
+        // 2. 鍵盤控制 (桌面版)
+        document.addEventListener('keydown', (e) => {
+            // 防止方向鍵與空白鍵滾動畫面
+            if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) {
+                e.preventDefault();
+            }
+
+            if (!isGameRunning && e.code === "Space") {
+                initGame();
+                return;
+            }
+
+            switch(e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    changeDirection(0, -1);
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    changeDirection(0, 1);
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    changeDirection(-1, 0);
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    changeDirection(1, 0);
+                    break;
+            }
+        });
+
+        // 3. 手機虛擬按鍵控制
+        controlBtns.forEach(btn => {
+            // 支援 touchstart 與 click，提供更快的反應速度
+            const handleBtnPress = (e) => {
+                e.preventDefault(); // 防止穿透點擊
+                const dir = btn.getAttribute('data-dir');
+                if (dir === 'up') changeDirection(0, -1);
+                else if (dir === 'down') changeDirection(0, 1);
+                else if (dir === 'left') changeDirection(-1, 0);
+                else if (dir === 'right') changeDirection(1, 0);
+            };
+            btn.addEventListener('touchstart', handleBtnPress, { passive: false });
+            btn.addEventListener('click', handleBtnPress);
+        });
+
+        // 4. 滑動控制 (Swipe 手勢)
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        document.addEventListener('touchstart', e => {
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }, {passive: true});
+
+        document.addEventListener('touchend', e => {
+            if(!isGameRunning) return;
+            
+            let touchEndX = e.changedTouches[0].screenX;
+            let touchEndY = e.changedTouches[0].screenY;
+            
+            handleSwipe(touchStartX, touchStartY, touchEndX, touchEndY);
+        }, {passive: true});
+
+        function handleSwipe(startX, startY, endX, endY) {
+            const diffX = endX - startX;
+            const diffY = endY - startY;
+            
+            // 滑動距離必須超過閾值才判定為滑動 (避免誤觸)
+            if (Math.abs(diffX) < 30 && Math.abs(diffY) < 30) return;
+
+            // 判斷是水平還是垂直滑動 (取絕對值較大者)
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                // 水平滑動
+                if (diffX > 0) changeDirection(1, 0); // 右
+                else changeDirection(-1, 0); // 左
+            } else {
+                // 垂直滑動
+                if (diffY > 0) changeDirection(0, 1); // 下
+                else changeDirection(0, -1); // 上
+            }
+        }
+
+        // 初始化繪製一次空背景
+        drawGame();
+
+    </script>
+</body>
+</html>
